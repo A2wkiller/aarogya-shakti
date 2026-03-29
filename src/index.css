@@ -1,0 +1,24 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500&family=Space+Grotesk:wght@600&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-background text-white font-body;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+@layer utilities {
+  /* Decorative scrollbar hiding. Usage harms accessibility by removing visual indicators. 
+     Use ONLY when alternative visual scroll affordances exist (fade hints, pagination). */
+  .no-scrollbar-decorative::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar-decorative {
+    -ms-overflow-style: none; /* IE and Edge */
+    scrollbar-width: none; /* Firefox */
+  }
+}
