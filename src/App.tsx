@@ -1,5 +1,5 @@
 import React from 'react';
-import { useZyrlo } from './store/ZyrloContext';
+import { useAarogya } from './store/AarogyaContext';
 import SplashScreen from './views/SplashScreen';
 import PatientOnboarding from './views/patient/PatientOnboarding';
 import PatientApp from './views/patient/PatientApp';
@@ -8,7 +8,7 @@ import DoctorApp from './views/hospital/DoctorApp';
 import ClerkDashboard from './views/hospital/ClerkDashboard';
 
 const App: React.FC = () => {
-  const { role, currentUser } = useZyrlo();
+  const { role, currentUser } = useAarogya();
 
   if (role === 'NONE') return <SplashScreen />;
 

@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
-import { useZyrlo } from '../../store/ZyrloContext';
+import React, { useEffect, useState } from 'react';
+import { useAarogya } from '../../store/AarogyaContext';
+import { api } from '../../lib/api';
 import { Home, CalendarPlus, Activity, FileText, Bell, LogOut, Download, ArrowRight } from 'lucide-react';
 
 type Tab = 'HOME' | 'BOOK' | 'TRACK' | 'RECORDS';
 
 const PatientApp: React.FC = () => {
-  const { currentUser, mockPatients, queue, logout, issueWalkInToken } = useZyrlo();
+  const { currentUser, mockPatients, queue, logout, bookToken, lastError } = useAarogya();
   const [activeTab, setActiveTab] = useState<Tab>('HOME');
   const [bookingStep, setBookingStep] = useState(0); // 0: Select, 1: Confirm, 2: Done
   const [isBooking, setIsBooking] = useState(false);
@@ -14,21 +15,23 @@ const PatientApp: React.FC = () => {
   const myToken = queue.tokens.find(t => t.patientId === currentUser && t.status !== 'done' && t.status !== 'skipped');
   
   const myPosition = myToken 
-    ? queue.tokens.filter(t => (t.status === 'waiting' || t.status === 'called') && parseInt(t.id) <= parseInt(myToken.id)).length
+    ? queue.tokens.filter(t => (t.status === 'waiting' || t.status === 'called') && t.tokenNumber <= myToken.tokenNumber).length
     : 0;
 
+  const [doctors, setDoctors] = useState<{ id: string; name: string; department: string; status: string }[]>([]);
+  const [selectedDoctorId, setSelectedDoctorId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    void api.doctors.list().then((res) => setDoctors(res.doctors)).catch(() => setDoctors([]));
+  }, [currentUser]);
+
   const handleBook = async () => {
-    if (currentUser && profile) {
-      setIsBooking(true);
-      try {
-        await issueWalkInToken(currentUser, profile.name, 'Next available');
-        setBookingStep(2);
-      } catch (err) {
-        console.error("Booking error:", err);
-      } finally {
-        setIsBooking(false);
-      }
-    }
+    if (!selectedDoctorId) return;
+    setIsBooking(true);
+    const booked = await bookToken(selectedDoctorId);
+    setIsBooking(false);
+    if (booked) setBookingStep(2);
   };
 
   if (!profile) return null;
@@ -56,13 +59,18 @@ const PatientApp: React.FC = () => {
       </header>
 
       <main className="flex-1 px-6 py-6 animate-fade-in">
+        {lastError && (
+          <div className="mb-4 rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
+            {lastError}
+          </div>
+        )}
         {activeTab === 'HOME' && (
           <div className="space-y-6">
             {/* Doctor Status */}
             <div className={`p-4 rounded-2xl border ${queue.doctorStatus === 'In OPD' ? 'bg-active/10 border-active/30 text-active' : 'bg-warning/10 border-warning/30 text-warning'} flex items-center justify-between`}>
               <div className="flex items-center gap-3">
                 <div className={`w-3 h-3 rounded-full ${queue.doctorStatus === 'In OPD' ? 'bg-active' : 'bg-warning'} animate-pulse`}></div>
-                <span className="font-medium">Dr. R. Sharma — {queue.doctorStatus}</span>
+                <span className="font-medium">{doctors[0]?.name ?? "Doctor"} — {queue.doctorStatus}</span>
               </div>
               {queue.emergencyReturnTime && <span className="text-sm opacity-80">Est: {queue.emergencyReturnTime}</span>}
             </div>
@@ -75,7 +83,7 @@ const PatientApp: React.FC = () => {
                 <div className="flex justify-between items-start mb-6 relative z-10">
                   <div>
                     <p className="text-white/50 text-sm mb-1 uppercase tracking-wider font-semibold">Current Token</p>
-                    <div className="text-5xl font-display font-bold text-white">#{myToken.id}</div>
+                    <div className="text-5xl font-display font-bold text-white">#{myToken.tokenNumber}</div>
                   </div>
                   <div className={`px-4 py-2 rounded-full text-sm font-medium ${
                     myToken.status === 'inside' ? 'bg-health/20 text-health border border-health/30' : 
@@ -124,28 +132,44 @@ const PatientApp: React.FC = () => {
             <h2 className="text-2xl font-display font-medium">Book Appointment</h2>
             {bookingStep === 0 && (
               <div className="space-y-4">
-                <div className="p-4 rounded-xl border border-primary/50 bg-primary/10 cursor-pointer">
-                  <h3 className="font-medium">General OPD</h3>
-                  <p className="text-sm text-white/50">Dr. R. Sharma</p>
-                </div>
-                <div className="p-4 rounded-xl border border-card-border bg-surface opacity-50">
-                  <h3 className="font-medium">Cardiology</h3>
-                  <p className="text-sm text-white/50">Unavailable</p>
-                </div>
-                <button onClick={() => setBookingStep(1)} className="w-full bg-primary py-4 rounded-xl font-medium mt-4">Next Step</button>
+                {doctors.length === 0 && (
+                  <p className="text-sm text-white/50">No doctors are listed at this hospital yet.</p>
+                )}
+                {doctors.map((d) => (
+                  <button
+                    key={d.id}
+                    onClick={() => setSelectedDoctorId(d.id)}
+                    className={`w-full text-left p-4 rounded-xl border transition-colors ${
+                      selectedDoctorId === d.id
+                        ? 'border-primary/50 bg-primary/10'
+                        : 'border-card-border bg-surface hover:border-primary/30'
+                    }`}
+                  >
+                    <h3 className="font-medium">{d.department}</h3>
+                    <p className="text-sm text-white/50">{d.name} · {d.status === 'in' ? 'In OPD' : 'Away'}</p>
+                  </button>
+                ))}
+                <button
+                  disabled={!selectedDoctorId}
+                  onClick={() => setBookingStep(1)}
+                  className="w-full bg-primary py-4 rounded-xl font-medium mt-4 disabled:opacity-50"
+                >
+                  Next Step
+                </button>
               </div>
             )}
             {bookingStep === 1 && (
               <div className="space-y-4">
                  <div className="p-6 rounded-xl border border-card-border bg-surface text-center">
-                    <p className="text-white/50 mb-2">Consultation Fee</p>
-                    <p className="text-4xl font-display mb-4">₹500</p>
+                    <p className="text-white/50 mb-2">Booking</p>
+                    <p className="text-2xl font-display mb-4">A token, not a payment</p>
                     <div className="text-sm bg-warning/10 text-warning p-3 rounded-lg text-left">
-                      <strong>Walk-in Notice:</strong> Expected wait time ~45 mins. Slot assigned upon confirmation.
+                      <strong>No payment is collected in this build.</strong> Confirming puts you in the live queue
+                      and your position updates as the clerk advances it.
                     </div>
                  </div>
                  <button disabled={isBooking} onClick={handleBook} className="w-full bg-active py-4 rounded-xl font-medium text-background disabled:opacity-50 transition-opacity">
-                   {isBooking ? 'Processing...' : 'Pay & Confirm'}
+                   {isBooking ? 'Booking...' : 'Confirm booking'}
                  </button>
                  <button disabled={isBooking} onClick={() => setBookingStep(0)} className="w-full py-4 text-white/50">Back</button>
               </div>
@@ -177,7 +201,7 @@ const PatientApp: React.FC = () => {
               {queue.tokens.filter(t => t.status !== 'done' && t.status !== 'skipped').map(t => {
                 const isMine = t.id === myToken?.id;
                 return (
-                  <div key={t.id} className={`p-4 rounded-xl flex items-center justify-between border transition-all ${
+                  <div key={t.tokenNumber} className={`p-4 rounded-xl flex items-center justify-between border transition-all ${
                     isMine ? 'bg-primary/20 border-primary shadow-[0_0_15px_rgba(79,142,247,0.2)]' : 'bg-surface border-card-border'
                   }`}>
                     <div className="flex items-center gap-4">
@@ -186,7 +210,7 @@ const PatientApp: React.FC = () => {
                         t.status === 'called' ? 'bg-active text-background' :
                         'bg-white/5 text-white/50'
                       }`}>
-                        {t.id}
+                        {t.tokenNumber}
                       </div>
                       <div>
                         <div className="font-medium flex items-center gap-2">

@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { useZyrlo } from '../../store/ZyrloContext';
+import { useAarogya } from '../../store/AarogyaContext';
 import { LogOut, ShieldAlert, FastForward, SkipForward } from 'lucide-react';
 
 type Tab = 'QUEUE' | 'WALKIN' | 'ANALYTICS';
 
 const ClerkDashboard: React.FC = () => {
-  const { queue, mockPatients, updateTokenStatus, flagEmergency, issueWalkInToken, logout } = useZyrlo();
+  const { queue, mockPatients, updateTokenStatus, advanceQueue, flagEmergency, issueWalkInToken, logout, lastError } = useAarogya();
   const [activeTab, setActiveTab] = useState<Tab>('QUEUE');
   const [showEmergencyModal, setShowEmergencyModal] = useState(false);
   const [emergencyTokenId, setEmergencyTokenId] = useState<string | null>(null);
@@ -30,26 +30,12 @@ const ClerkDashboard: React.FC = () => {
   const calledToken = queue.tokens.find(t => t.status === 'called');
 
   const handleNext = () => {
-    // Logic: move "called" to "inside", next "waiting" to "called"
-    if (calledToken) {
-      if (insideToken) updateTokenStatus(insideToken.id, 'done');
-      updateTokenStatus(calledToken.id, 'inside');
-    } else {
-      // no called token, find next waiting
-      const sortedWaiting = [...queue.tokens]
-          .filter(t => t.status === 'waiting')
-          .sort((a,b) => Number(b.isEmergency) - Number(a.isEmergency) || parseInt(a.id) - parseInt(b.id)); // emergencies first
-      if (sortedWaiting.length > 0) {
-        if (insideToken) updateTokenStatus(insideToken.id, 'done');
-        updateTokenStatus(sortedWaiting[0].id, 'called');
-      }
-    }
+    // One server call: inside -> done, called -> inside, next waiting -> called.
+    void advanceQueue();
   };
 
   const handleSkip = () => {
-    if (calledToken) {
-      updateTokenStatus(calledToken.id, 'skipped');
-    }
+    if (calledToken) void updateTokenStatus(calledToken.id, 'skipped');
   };
 
   const handleEmergencyConfirm = async () => {
@@ -60,7 +46,6 @@ const ClerkDashboard: React.FC = () => {
         setOperatorPin('');
         setEmergencyTokenId(null);
       } else {
-        alert("Invalid Operator PIN. Verification Failed.");
         setOperatorPin('');
       }
     }
@@ -107,6 +92,11 @@ const ClerkDashboard: React.FC = () => {
       </div>
 
       <main className="flex-1 px-6 py-6 animate-fade-in">
+        {lastError && (
+          <div className="mb-4 rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
+            {lastError}
+          </div>
+        )}
         {activeTab === 'QUEUE' && (
           <div className="space-y-6">
             {/* Stats strip */}
@@ -120,7 +110,7 @@ const ClerkDashboard: React.FC = () => {
             {/* Doctor Status */}
             <div className="p-4 rounded-xl border border-card-border bg-surface flex items-center justify-between">
               <div>
-                <p className="font-medium text-white flex items-center gap-2">Dr. R. Sharma <span className={`w-2 h-2 rounded-full animate-pulse ${queue.doctorStatus === 'In OPD' ? 'bg-active' : 'bg-warning'}`}></span></p>
+                <p className="font-medium text-white flex items-center gap-2">Doctor on duty <span className={`w-2 h-2 rounded-full animate-pulse ${queue.doctorStatus === 'In OPD' ? 'bg-active' : 'bg-warning'}`}></span></p>
                 <p className="text-xs text-white/50 mt-1 uppercase tracking-widest">{queue.doctorStatus}</p>
               </div>
               <div className="text-sm border border-card-border px-3 py-1 bg-background rounded-full">Cabin 3</div>
@@ -167,7 +157,7 @@ const ClerkDashboard: React.FC = () => {
                 {sortedTokensList.map(t => {
                    const p = mockPatients[t.patientId];
                    return (
-                     <div key={t.id} className="p-4 rounded-xl bg-surface border border-card-border flex items-center justify-between group">
+                     <div key={t.tokenNumber} className="p-4 rounded-xl bg-surface border border-card-border flex items-center justify-between group">
                        <div className="flex items-center gap-3">
                          <div className={`w-10 h-10 rounded-full font-display font-medium flex items-center justify-center text-sm ${
                            t.status === 'done' ? 'bg-white/5 text-white/30' :
@@ -177,7 +167,7 @@ const ClerkDashboard: React.FC = () => {
                            t.isEmergency ? 'bg-danger text-white border border-danger shadow-[0_0_10px_rgba(226,75,74,0.3)] animate-pulse' :
                            'bg-white/10 text-white'
                          }`}>
-                           {t.id}
+                           {t.tokenNumber}
                          </div>
                          <div>
                            <div className="font-medium text-sm flex items-center gap-2">

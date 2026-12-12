@@ -37,9 +37,11 @@ export interface PatientProfile {
 export type TokenStatus = 'waiting' | 'called' | 'inside' | 'done' | 'skipped' | 'emergency';
 
 export interface Token {
-  id: string; // Token Number like "42"
+  id: string;
+  tokenNumber: number;
   patientId: string;
   patientName: string;
+  doctorId: string;
   slotTime: string;
   status: TokenStatus;
   checkInStatus: boolean;
@@ -57,7 +59,7 @@ export interface QueueState {
 }
 
 // Global UI / Auth context
-export interface ZyrloContextState {
+export interface AarogyaContextState {
   role: Role;
   currentUser: string | null; // e.g Mobile number for patient, DOC-xxxx for doctor
   staffName?: string;

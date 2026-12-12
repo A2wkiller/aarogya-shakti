@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useZyrlo } from '../../store/ZyrloContext';
+import { useAarogya } from '../../store/AarogyaContext';
 import { Stethoscope, Clock, ShieldAlert, LogOut, ChevronRight, Check } from 'lucide-react';
 import type { PrescriptionItem, QueueState } from '../../types';
 
@@ -12,7 +12,7 @@ const COMMON_DRUGS = [
 type ViewState = 'HOME' | 'HEALTH_CARD' | 'WRITE_RX';
 
 const DoctorApp: React.FC = () => {
-  const { queue, mockPatients, updateDoctorStatus, updateTokenStatus, logout, addPrescription } = useZyrlo();
+  const { queue, mockPatients, updateDoctorStatus, updateTokenStatus, logout, addPrescription, loadPatientRecords, staffName } = useAarogya();
   const [view, setView] = useState<ViewState>('HOME');
   const [activePatientMobile, setActivePatientMobile] = useState<string | null>(null);
   const [showAwayModal, setShowAwayModal] = useState(false);
@@ -34,6 +34,7 @@ const DoctorApp: React.FC = () => {
   const navigateToCard = (patientId: string) => {
     setActivePatientMobile(patientId);
     setView('HEALTH_CARD');
+    void loadPatientRecords(patientId);
   };
 
   const handleAddDrug = () => {
@@ -47,7 +48,7 @@ const DoctorApp: React.FC = () => {
     if (activePatientMobile) {
       addPrescription(activePatientMobile, {
         date: new Date().toISOString().split('T')[0],
-        doctor: 'Dr. R. Sharma',
+        doctor: staffName ?? 'Doctor',
         diagnosis: 'General Checkup',
         rxLines,
         pdfAvailable: true
@@ -72,7 +73,7 @@ const DoctorApp: React.FC = () => {
       <header className="px-6 py-4 flex items-center justify-between sticky top-0 bg-background/90 backdrop-blur-md z-10 border-b border-card-border">
         <div>
           <h1 className="text-xl font-display font-medium text-white flex items-center gap-2">
-            Dr. R. Sharma
+            {staffName ?? 'Doctor'}
             <span className={`w-2.5 h-2.5 rounded-full animate-pulse ${queue.doctorStatus === 'In OPD' ? 'bg-active' : 'bg-warning'}`}></span>
           </h1>
           <button onClick={() => setShowAwayModal(true)} className="text-sm text-white/50 hover:text-white transition-colors relative z-20">
@@ -104,7 +105,7 @@ const DoctorApp: React.FC = () => {
                 <div className="bg-gradient-to-br from-active/20 to-surface p-6">
                   <div className="flex justify-between items-start mb-4">
                     <span className="text-xs uppercase tracking-wider text-active font-bold px-2 py-1 bg-active/10 rounded">Now Inside</span>
-                    <span className="font-display font-medium text-2xl text-white">#{currentToken.id}</span>
+                    <span className="font-display font-medium text-2xl text-white">#{currentToken.tokenNumber}</span>
                   </div>
                   <h2 className="text-2xl font-display font-bold mb-1">{currentPatient.name}</h2>
                   <p className="text-white/50 text-sm mb-4">{currentPatient.age} Yrs • {currentPatient.bloodGroup}</p>
@@ -115,10 +116,10 @@ const DoctorApp: React.FC = () => {
                   </div>
                   
                   <div className="flex gap-3">
-                    <button onClick={() => navigateToCard(currentPatient.mobile)} className="flex-1 bg-surface border border-card-border py-4 rounded-xl flex items-center justify-center gap-2 hover:bg-white/5 transition-colors text-sm font-medium">
+                    <button onClick={() => navigateToCard(currentPatient.id)} className="flex-1 bg-surface border border-card-border py-4 rounded-xl flex items-center justify-center gap-2 hover:bg-white/5 transition-colors text-sm font-medium">
                       Health Card <ChevronRight size={16} />
                     </button>
-                    <button onClick={() => { setActivePatientMobile(currentPatient.mobile); setView('WRITE_RX'); }} className="flex-1 bg-active text-background py-4 rounded-xl flex items-center justify-center gap-2 hover:bg-active/90 transition-colors text-sm font-bold">
+                    <button onClick={() => { setActivePatientMobile(currentPatient.id); void loadPatientRecords(currentPatient.id); setView('WRITE_RX'); }} className="flex-1 bg-active text-background py-4 rounded-xl flex items-center justify-center gap-2 hover:bg-active/90 transition-colors text-sm font-bold">
                       Write Rx <Stethoscope size={16} />
                     </button>
                   </div>
@@ -141,7 +142,7 @@ const DoctorApp: React.FC = () => {
                   return (
                     <div key={t.id} onClick={() => navigateToCard(t.patientId)} className="p-4 rounded-2xl bg-surface border border-card-border flex items-center justify-between cursor-pointer hover:border-active/50 transition-colors group">
                       <div className="flex items-center gap-4">
-                        <div className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center font-display font-medium group-hover:bg-active/10 group-hover:text-active transition-colors">#{t.id}</div>
+                        <div className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center font-display font-medium group-hover:bg-active/10 group-hover:text-active transition-colors">#{t.tokenNumber}</div>
                         <div>
                           <p className="font-medium flex items-center gap-2">
                             {p?.name || t.patientName} 

@@ -1,9 +1,9 @@
 import React from 'react';
-import { useZyrlo } from '../store/ZyrloContext';
+import { useAarogya } from '../store/AarogyaContext';
 import { Stethoscope, UserRound } from 'lucide-react';
 
 const SplashScreen: React.FC = () => {
-  const { setRole } = useZyrlo();
+  const { setRole } = useAarogya();
 
   return (
     <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6 text-white font-body selection:bg-primary/30">
@@ -19,10 +19,10 @@ const SplashScreen: React.FC = () => {
         </div>
 
         <h1 className="text-5xl font-display font-medium mb-3 tracking-tight bg-gradient-to-r from-white to-white/70 bg-clip-text text-transparent">
-          ZYRLO
+          AAROGYA SHAKTI
         </h1>
         <p className="text-lg text-white/50 mb-16 font-body tracking-wide">
-          Your turn, intelligently.
+          Your turn, in order.
         </p>
 
         {/* Buttons */}
@@ -66,7 +66,7 @@ const SplashScreen: React.FC = () => {
       </div>
       
       <div className="mt-8 text-white/30 text-sm flex items-center gap-2">
-        <span>Protected by ZYRLO secure network</span>
+        <span>Demo build: codes are shown on screen</span>
         <div className="w-1.5 h-1.5 rounded-full bg-active animate-pulse"></div>
       </div>
     </div>

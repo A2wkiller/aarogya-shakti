@@ -1,46 +1,126 @@
-export const API_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api';
+export interface ApiToken {
+  id: string;
+  tokenNumber: number;
+  patientId: string;
+  patientName: string;
+  facilityId: string;
+  doctorId: string;
+  slotTime: string;
+  status: 'waiting' | 'called' | 'inside' | 'done' | 'skipped';
+  isEmergency: boolean;
+  emergencyReason?: string | null;
+  checkedIn: boolean;
+  priority: number;
+}
 
-export const getAuthHeader = (): Record<string, string> => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('zyrlo_token') : null;
-    return token ? { 'Authorization': `Bearer ${token}` } : {};
-};
+export interface ApiPatient {
+  id: string;
+  mobile: string;
+  name: string;
+  age: number;
+  bloodGroup?: string;
+  conditions: string[];
+  allergies: string[];
+}
 
-export const apiFetch = async (endpoint: string, options: RequestInit = {}) => {
-    const url = `${API_URL}${endpoint}`;
-    const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        ...((options.headers as Record<string, string>) || {}),
-        ...getAuthHeader(),
-    };
+export interface ApiSession {
+  userId: string;
+  role: 'PATIENT' | 'DOCTOR' | 'CLERK';
+  facilityId?: string;
+  name?: string;
+  doctorId?: string;
+}
 
-    const response = await fetch(url, {
-        ...options,
-        headers,
-    });
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+    this.name = 'ApiError';
+  }
+}
 
-    if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || `HTTP error! status: ${response.status}`);
-    }
+const BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '/api';
 
-    return response.json();
-};
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const response = await fetch(`${BASE}${path}`, {
+    ...options,
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...(options.headers ?? {}) },
+  });
+  const text = await response.text();
+  const payload = text ? JSON.parse(text) : {};
+  if (!response.ok) {
+    throw new ApiError(payload.error ?? `Request failed (${response.status})`, response.status);
+  }
+  return payload as T;
+}
 
-export const auth = {
-    verifyOtp: (data: { mobile: string, otp: string, name?: string, age?: number }) => 
-        apiFetch('/auth/otp/verify', { method: 'POST', body: JSON.stringify(data) }),
-    
-    loginStaff: (data: { hospitalCode: string, staffId: string, otp: string }) =>
-        apiFetch('/auth/staff/login', { method: 'POST', body: JSON.stringify(data) }),
-};
+export const api = {
+  health: () => request<{ status: string; store: string; demoMode: boolean }>('/health'),
 
-export const queueService = {
-    getTokens: (facilityId: string, doctorId?: string) =>
-        apiFetch(`/queue/tokens?facilityId=${facilityId}${doctorId ? `&doctorId=${doctorId}` : ''}`),
-    
-    issueToken: (data: { patientId: string, patientName: string, facilityId: string, doctorId: string, isEmergency?: boolean, reason?: string }) =>
-        apiFetch('/queue/tokens', { method: 'POST', body: JSON.stringify(data) }),
-    
-    updateDoctorStatus: (data: { doctorId: string, facilityId: string, status: string, returnTimeStr?: string }) =>
-        apiFetch('/queue/doctor-status', { method: 'PUT', body: JSON.stringify(data) }),
+  requestPatientCode: (mobile: string) =>
+    request<{ demoCode?: string }>('/auth/otp/request', { method: 'POST', body: JSON.stringify({ mobile }) }),
+
+  requestStaffCode: (facilityCode: string, staffId: string) =>
+    request<{ demoCode?: string; staffName?: string; role?: string }>('/auth/otp/request', {
+      method: 'POST',
+      body: JSON.stringify({ facilityCode, staffId }),
+    }),
+
+  verifyPatientCode: (input: { mobile: string; code: string; name?: string; age?: number }) =>
+    request<{ user: ApiPatient }>('/auth/otp/verify', { method: 'POST', body: JSON.stringify(input) }),
+
+  staffLogin: (input: { facilityCode: string; staffId: string; code: string }) =>
+    request<{ staff: { staffId: string; name: string; role: 'DOCTOR' | 'CLERK'; facilityId: string; doctorId?: string } }>(
+      '/auth/staff/login',
+      { method: 'POST', body: JSON.stringify(input) },
+    ),
+
+  logout: () => request<{ ok: true }>('/auth/logout', { method: 'POST' }),
+
+  me: () => request<{ session: ApiSession; profile: ApiPatient | null }>('/auth/me'),
+
+  queue: {
+    list: (doctorId?: string) =>
+      request<{ tokens: ApiToken[] }>(`/queue/tokens${doctorId ? `?doctorId=${encodeURIComponent(doctorId)}` : ''}`),
+    advance: (doctorId: string) =>
+      request<{ queue: ApiToken[] }>('/queue/advance', { method: 'PATCH', body: JSON.stringify({ doctorId }) }),
+    setStatus: (id: string, status: ApiToken['status']) =>
+      request<{ token: ApiToken }>(`/queue/tokens/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+    emergency: (id: string, pin: string, reason: string) =>
+      request<{ token: ApiToken }>(`/queue/tokens/${id}/emergency`, {
+        method: 'POST',
+        body: JSON.stringify({ pin, reason }),
+      }),
+    walkIn: (input: { patientName: string; doctorId: string; mobile?: string }) =>
+      request<{ token: ApiToken }>('/queue/tokens', { method: 'POST', body: JSON.stringify(input) }),
+  },
+
+  doctors: {
+    list: () => request<{ doctors: { id: string; name: string; department: string; cabin?: string; status: string; facilityId: string }[] }>('/doctors'),
+  },
+
+  doctor: {
+    setStatus: (id: string, status: string, estimatedReturn?: string | null) =>
+      request<{ doctor: { id: string; status: string } }>(`/doctors/${id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status, estimatedReturn }),
+      }),
+  },
+
+  book: (doctorId: string, slotTime?: string) =>
+    request<{ token: ApiToken }>('/tokens/book', { method: 'POST', body: JSON.stringify({ doctorId, slotTime }) }),
+
+  myTokens: () => request<{ tokens: ApiToken[] }>('/tokens/book'),
+
+  myRecords: () =>
+    request<{ patient: ApiPatient | null; conditions: { id: string; label: string; notedAt: string }[]; prescriptions: any[] }>(
+      '/patients/me/records',
+    ),
+
+  patientRecords: (patientId: string) =>
+    request<{ patient: ApiPatient | null; conditions: { id: string; label: string; notedAt: string }[]; prescriptions: any[] }>(
+      `/patients/${patientId}/records`,
+    ),
 };
